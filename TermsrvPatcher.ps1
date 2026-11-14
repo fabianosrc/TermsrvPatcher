@@ -97,6 +97,31 @@ function Get-OSVersion {
     }
 }
 
+function Get-Windows11PatternFamily {
+    [CmdletBinding()]
+    param (
+        [Parameter()]
+        [string]$DisplayVersion,
+
+        [Parameter()]
+        [int]$CurrentBuild
+    )
+
+    if ($DisplayVersion -in '22H2', '23H2') {
+        return 'Pattern'
+    }
+
+    if ($CurrentBuild -lt 26000 -and $DisplayVersion -in '24H2', '25H2') {
+        return 'Win24H2'
+    }
+
+    if ($CurrentBuild -ge 26000 -and $DisplayVersion -in '24H2', '25H2', '26H2') {
+        return 'Win25H2'
+    }
+
+    return 'Unsupported'
+}
+
 # Retry Copy-Item up to 30 times with a 2-second delay to handle the window where dependent
 # services have stopped but still hold a file lock on termsrv.dll.
 function Copy-DllWithRetry {
@@ -349,16 +374,23 @@ switch (Get-OSVersion) {
         Update-Dll @commonParams -InputPattern $patterns.Pattern -Replacement 'B8 00 01 00 00 89 81 38 06 00 00 90'
     }
     'Windows 11' {
-        if ((Get-OSInfo).DisplayVersion -eq '23H2' -or (Get-OSInfo).DisplayVersion -eq '22H2') {
-            Update-Dll @commonParams -InputPattern $patterns.Pattern -Replacement 'B8 00 01 00 00 89 81 38 06 00 00 90'
-        } elseif (((Get-OSInfo).DisplayVersion -eq '24H2' -or (Get-OSInfo).DisplayVersion -eq '25H2') -and (Get-OSInfo).CurrentBuild -lt '26000') {
-            Update-Dll @commonParams -InputPattern $patterns.Win24H2 -Replacement 'B8 00 01 00 00 89 81 38 06 00 00 90 EB'
-        } elseif (((Get-OSInfo).DisplayVersion -eq '25H2' -or (Get-OSInfo).DisplayVersion -eq '26H2') -and (Get-OSInfo).CurrentBuild -ge '26000') {
-            Update-Dll @commonParams -InputPattern $patterns.Win25H2 -Replacement '41 B9 00 01 00 00 90 44 89 8F 38 06 00 00 90 90 90 EB 14'
-        } else {
-            Write-Host "Win11 OS Info value [$((Get-OSInfo).DisplayVersion)] was not a supported value" -ForegroundColor Yellow
-            Set-Acl -Path $termsrvDllFile -AclObject $termsrvDllAcl
-            Start-Service TermService -PassThru
+        $osInfo = Get-OSInfo
+
+        switch (Get-Windows11PatternFamily -DisplayVersion $osInfo.DisplayVersion -CurrentBuild $osInfo.CurrentBuild) {
+            'Pattern' {
+                Update-Dll @commonParams -InputPattern $patterns.Pattern -Replacement 'B8 00 01 00 00 89 81 38 06 00 00 90'
+            }
+            'Win24H2' {
+                Update-Dll @commonParams -InputPattern $patterns.Win24H2 -Replacement 'B8 00 01 00 00 89 81 38 06 00 00 90 EB'
+            }
+            'Win25H2' {
+                Update-Dll @commonParams -InputPattern $patterns.Win25H2 -Replacement '41 B9 00 01 00 00 90 44 89 8F 38 06 00 00 90 90 90 EB 14'
+            }
+            default {
+                Write-Host "Win11 release [$($osInfo.DisplayVersion)] on build [$($osInfo.CurrentBuild)] is not supported." -ForegroundColor Yellow
+                Set-Acl -Path $termsrvDllFile -AclObject $termsrvDllAcl
+                Start-Service TermService -PassThru
+            }
         }
     }
     'Windows Server 2016' {
