@@ -1,77 +1,132 @@
 # TermsrvPatcher
-![Environment](https://img.shields.io/badge/Windows-7,%2010,%2011-brightgreen.svg)
-![License](https://img.shields.io/github/license/fabianomsrc/TermsrvPatcher)
-[![Hits](https://hits.sh/github.com/fabianomsrc/TermsrvPatcher.svg)](https://github.com/fabianosrc/RDPControl)
 
----
+[![License: MIT](https://img.shields.io/github/license/fabianosrc/TermsrvPatcher)](LICENSE)
 
-> A new, more complete solution is available: **[RDPControl](https://github.com/fabianosrc/RDPControl)**
->
-> RDPControl is a full PowerShell module that covers everything TermsrvPatcher did — and much more:
->
-> - ✅ Multi-session configuration with `-DryRun` preview
-> - ✅ Automatic snapshot and restore
-> - ✅ Self-healing watchdog (survives Windows Updates automatically)
-> - ✅ Port management and firewall rules
-> - ✅ User access control
-> - ✅ Session management
-> - ✅ Full audit trail
-> - ✅ PowerShell Gallery ready
->
-> 👉 **[Migrate to RDPControl](https://github.com/fabianosrc/RDPControl)**
+TermsrvPatcher is a PowerShell script that modifies the local Windows Remote
+Desktop Services binary (`termsrv.dll`) to allow concurrent RDP sessions.
 
----
+> **Maintenance status — legacy.** [RDPControl](https://github.com/fabianosrc/RDPControl)
+> is the successor to TermsrvPatcher. Compatibility fixes for this repository
+> are considered when there is enough information to investigate them. Support
+> for every Windows cumulative update is not guaranteed.
 
-# Windows 11 26H2 support added!
+## Compatibility
 
-Patch termsrv.dll so that multiple remote users can open an RDP session on a non-Windows Server computer
+The script has detection rules for the following Windows releases:
 
-## Credits
-This work is based on the [patch-termsrv.dll](https://github.com/ReneNyffenegger/patch-termsrv.dll) project by Rene Nyffenegger
+| Windows family | Releases recognized by the script |
+| --- | --- |
+| Windows 7 | Pro SP1 (64-bit) |
+| Windows 10 | Windows 10 client builds |
+| Windows 11 | 22H2, 23H2, 24H2, 25H2, and 26H2, subject to build-specific rules |
+| Windows Server | 2016, 2019, 2022 (including build 25398), and 2025 |
 
-## Links
-[How to Allow Multiple RDP Sessions in Windows 10 and 11?](http://woshub.com/how-to-allow-multiple-rdp-sessions-in-windows-10)
+**This is not a list of verified builds.** Windows cumulative updates can
+change `termsrv.dll` without changing the Windows release label. Two DLLs
+can even have the same product version and different SHA-256 hashes, as
+reported in [#34](https://github.com/fabianosrc/TermsrvPatcher/issues/34).
 
-[Multiple RDP (Remote Desktop) sessions in Windows 10](https://www.mysysadmintips.com/windows/clients/545-multiple-rdp-remote-desktop-sessions-in-windows-10)
+A recognized Windows release does not guarantee a matching DLL pattern.
+A matching pattern, in turn, does not confirm that concurrent RDP sessions
+work on that build.
 
-## Prerequisites
-Requires PowerShell 5.1 or higher
+### Windows 11 24H2 on build 26100
 
-[Download and install Windows PowerShell 5.1](https://www.microsoft.com/en-us/download/details.aspx?id=54616)
+The detection logic now recognizes `24H2` on build `26100` instead of
+rejecting it as unsupported. Pester tests cover that classification, but
+end-to-end behavior on the builds reported in
+[#35](https://github.com/fabianosrc/TermsrvPatcher/issues/35) and
+[#36](https://github.com/fabianosrc/TermsrvPatcher/issues/36) still needs
+confirmation.
 
----
+## Requirements
 
-### How to use
+- Windows PowerShell 5.1 or later
+- Local administrator privileges
+- Local console access or another way to reach the machine if RDP is interrupted
 
-Download `TermsrvPatcher.ps1` and place it in any folder, then run:
+## Run the script
+
+Download [TermsrvPatcher.ps1](TermsrvPatcher.ps1), open PowerShell in the
+folder where you saved it, and run:
 
 ```powershell
 .\TermsrvPatcher.ps1
 ```
 
----
+The script stops and restarts Remote Desktop Services. Run it from a local
+console or make sure you have another way to access the machine. Active RDP
+sessions can be interrupted.
 
-## Automate on Boot
-To run the script automatically after updates, import the task into Windows Task Scheduler:
+## Optional scheduled task
 
-1. **Open Task Scheduler**: Run `taskschd.msc`.
-2. **Import**: Select _Action_ > _Import Task..._ and choose [TermsrvPatcherScheduledTask.xml](TermsrvPatcherScheduledTask.xml).
-3. **Configure Path**: The default path is `C:\TermsrvPatcher.ps1`. If your script is elsewhere, go to _Actions_ > _Edit_ and update the script path in the _Arguments_ input.
+The repository includes [TermsrvPatcherScheduledTask.xml](TermsrvPatcherScheduledTask.xml)
+for running the script at startup. It does not guarantee compatibility with
+future Windows updates.
 
-> **Security notice:** The scheduled task runs as SYSTEM with `HighestAvailable` privileges and passes `-ExecutionPolicy Bypass` to PowerShell. These settings are required because the task must modify a protected system file (`termsrv.dll`) without a UAC prompt at boot. The practical consequence is that **whoever controls the script file controls what runs as SYSTEM** — ensure `TermsrvPatcher.ps1` is stored in a location writable only by Administrators (e.g. `C:\` or `C:\Program Files`), not in a user-writable folder such as `Downloads` or `AppData`. Do not use this scheduled task on shared or multi-tenant systems where non-administrator users could replace the script.
+1. Open **Task Scheduler**.
+2. Select **Action → Import Task** and choose the XML file.
+3. Review the task's action before saving. The default script path is
+   `C:\TermsrvPatcher.ps1`. If you use a different path, update the action
+   arguments.
 
+> **Security note.** The task runs as `SYSTEM` with `HighestAvailable` and
+> uses `-ExecutionPolicy Bypass`. Anyone who can replace the script can run
+> code as `SYSTEM`. Store it in a directory where only trusted administrators
+> can modify or replace it. Do not use Downloads, AppData, or another
+> user-writable location.
 
-# Supported Terminal Services versions:
- - Windows 7 Pro SP1 64-bit
- - Windows 10
- - Windows 11 22H2, 23H2, 24H2, 25H2, 26H2
- - Windows Server 2016
- - Windows Server 2019
- - Windows Server 2022 (including Datacenter Azure Edition / HCI, build 25398)
- - Windows Server 2025
+## Report a compatibility problem
 
----
+Search the [existing issues](https://github.com/fabianosrc/TermsrvPatcher/issues)
+before opening a new one. If an existing issue describes the same problem
+on the same build, add your details there.
 
-### See also
+- **`was not a supported value`** means the script did not recognize the
+  release and build combination.
+- **`The pattern was not found`** means the selected pattern did not match
+  the DLL.
+- **The pattern matched, but concurrent sessions still do not work** is a
+  separate result. Include what happened when the second session connected.
 
-👉 **[RDPControl](https://github.com/fabianosrc/RDPControl)** — the recommended replacement for this project.
+Run the following read-only diagnostic in PowerShell. It does not execute
+the patcher, stop services, or modify the DLL.
+
+```powershell
+$os = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+$dll = Get-Item -LiteralPath "$env:SystemRoot\System32\termsrv.dll"
+
+[pscustomobject]@{
+    Edition           = $os.EditionID
+    DisplayVersion    = $os.DisplayVersion
+    FullOSBuild       = "$($os.CurrentBuild).$($os.UBR)"
+    DllProductVersion = $dll.VersionInfo.ProductVersion
+    DllSHA256         = (Get-FileHash -LiteralPath $dll.FullName -Algorithm SHA256).Hash
+}
+```
+
+Paste the text output in the issue. Also include the exact error message,
+the commit you tested (or the date you downloaded the script), and whether
+the problem started after a Windows update. Do not upload the DLL itself.
+
+## Run the tests
+
+With Pester 5 installed, run the unit tests from the repository root:
+
+```powershell
+Invoke-Pester -Path .\tests\Unit -Output Detailed
+```
+
+The tests load only `Get-Windows11PatternFamily` from `TermsrvPatcher.ps1`.
+They cover the Windows 11 classification rules, including the `25999`/`26000`
+boundary and the `24H2` regression on build `26100`. They do not run the
+patcher, require administrator privileges, or verify live RDP connections.
+
+## Credits
+
+Based on René Nyffenegger's [patch-termsrv.dll](https://github.com/ReneNyffenegger/patch-termsrv.dll)
+project.
+
+## License
+
+[MIT](LICENSE)
